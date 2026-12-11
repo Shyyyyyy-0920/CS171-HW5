@@ -58,6 +58,8 @@ struct Config
     float step_len;
     //对于多项等值面是否开启的符号
     bool multiIsosurface=false;
+    //对于自适应步长
+    bool adaptiveStep=false;
 
     Config()
         : num_threads(CONF_DEFUALT_NUM_THREADS)
@@ -116,6 +118,10 @@ struct Config
             else if(key=="multiIsosurface")
             {
                 multiIsosurface=(val=="1");
+            }
+            else if(key=="adaptiveStep")
+            {
+                adaptiveStep=(val=="1");
             }
             if (line_stream >> key)
             {

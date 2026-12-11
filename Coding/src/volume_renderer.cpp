@@ -96,6 +96,17 @@ void VolumeRenderer::renderFrontToBack()
                     v_data.position=p;
                     v_data.value=geom->getValue(p);
                     v_data.gradient=geom->computeGradient(p);
+                    if(conf.adaptiveStep)
+                    {
+                        auto propose=std::min(classifier->suggestStep(v_data,dt),t_end-t);
+                        if(propose>ds)
+                        {
+                            ds=propose;
+                            v_data.position=ray.getPoint(t + 0.5f * ds);
+                            v_data.value=geom->getValue(v_data.position);
+                            v_data.gradient=geom->computeGradient(v_data.position);
+                        }
+                    }
                     auto optics=classifier->transfer(v_data,camera,lights,ds);
                     const Eigen::Vector3f remaining=Eigen::Vector3f::Ones()-alpha;
                     const Eigen::Vector3f w=remaining.cwiseProduct(optics.getOpacity());

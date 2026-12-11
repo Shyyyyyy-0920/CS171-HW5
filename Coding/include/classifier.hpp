@@ -45,6 +45,7 @@ class Classifier
 {
 public:
     virtual OpticsData transfer(VolumePointData v_data, Camera *cam, const std::vector<Light*>& lights, float dt) const = 0;
+    virtual float suggestStep(VolumePointData v_data,float fineStep)const{return fineStep;}
 };
 
 
@@ -67,6 +68,7 @@ public:
      * @param lights a set of lights used to compute Phong shading
      * @param dt     the sampling step length
      */
+    bool colorByNormal=false;
     virtual OpticsData transfer(VolumePointData v_data, Camera *cam, const std::vector<Light*>& lights, float dt) const;
-
+    virtual float suggestStep(VolumePointData v_data,float fineStep)const override;
 };

@@ -28,13 +28,13 @@
 #include "classifier.hpp"
 #include "constant.hpp"
 #include "utils.hpp"
-
+#include <limits>
 
 /**
  * IsosurfaceClassifier class
  */
 IsosurfaceClassifier::IsosurfaceClassifier(float isoval)
-    : layers{IsosurfaceLayer{isoval, 1000.0f, Eigen::Vector3f(0.5f, 0.25f, 0.1f)}}
+    : layers{IsosurfaceLayer{isoval, 1000.0f, Eigen::Vector3f(0.5f, 0.25f, 0.1f)}},colorByNormal(true)
 {}
 IsosurfaceClassifier::IsosurfaceClassifier(const std::vector<IsosurfaceLayer>& layerSettings):layers(layerSettings)
 {}
@@ -48,10 +48,10 @@ OpticsData IsosurfaceClassifier::transfer(VolumePointData v_data, Camera *cam, c
     Eigen::Vector3f weightedColor=Eigen::Vector3f::Zero();
     auto gradientDistance=v_data.gradient.norm();
     if(gradientDistance<=0)return optics;
+    constexpr float sigma=0.002f;
     for(const auto& layer:layers)
     {
         auto d=std::abs(v_data.value-layer.isovalue)/gradientDistance;
-        constexpr float sigma=0.002f;
         auto temp=d/sigma;
         auto w=std::exp(-0.5f*temp*temp);
         auto k=layer.maxExtinction*w;
@@ -61,9 +61,14 @@ OpticsData IsosurfaceClassifier::transfer(VolumePointData v_data, Camera *cam, c
     if(totalK<=0.0f)return optics;
         auto T=std::exp(-totalK*dt);
         optics.transparency = Eigen::Vector3f::Constant(T);
-        auto baseColor=weightedColor/totalK;
+        Eigen::Vector3f baseColor=weightedColor/totalK;
         auto samplePosition=v_data.position;
         auto sampleNormal=v_data.gradient/gradientDistance;
+        if(colorByNormal)
+        {
+            const float u=0.5f*(sampleNormal.x()+1.0f);
+            baseColor=tinycolormap::GetColor(u,tinycolormap::ColormapType::Turbo).ConvertToEigen().cast<float>();
+        }
         auto camPosition=cam->getPosition();
         auto tempV=camPosition-samplePosition;
         auto tempVDistance=tempV.norm();
@@ -95,3 +100,17 @@ OpticsData IsosurfaceClassifier::transfer(VolumePointData v_data, Camera *cam, c
     return optics;
 }
 
+float IsosurfaceClassifier::suggestStep(VolumePointData v_data,float fineStep)const{
+    auto gradientDistance=v_data.gradient.norm();
+    if(gradientDistance<=0)return fineStep;
+    float dMin=std::numeric_limits<float>::infinity();
+    constexpr float sigma=0.002f;
+    for(const auto& layer:layers)
+    {
+        auto d=std::abs(v_data.value-layer.isovalue)/gradientDistance;
+        dMin=d<dMin?d:dMin;
+    }
+    auto suggeststep=0.5f*(dMin-5.0f*sigma);
+    auto stepMin=std::min(8.0f*fineStep,suggeststep);
+    return std::max(fineStep,stepMin);
+}
