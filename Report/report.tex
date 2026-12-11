@@ -1,0 +1,360 @@
+\documentclass[acmtog]{acmart}
+\settopmatter{printacmref=false}
+\usepackage{graphicx}
+\usepackage{subfigure}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{balance}
+\setcitestyle{numbers,square}
+
+\title[Assignment 5: Rendering Isosurfaces]{%
+  \texorpdfstring{Assignment 5:\\{Rendering Isosurfaces by Volumetric Techniques}}%
+  {Assignment 5: Rendering Isosurfaces by Volumetric Techniques}}
+\author{\texorpdfstring{Name: \quad Shu Haoyu\\
+Student number: \quad 2024533012\\
+Email: \quad shuhy2024@shanghaitech.edu.cn}{Shu Haoyu}}
+\renewcommand{\shortauthors}{Shu Haoyu}
+\renewcommand{\dbltopfraction}{0.88}
+\setcounter{dbltopnumber}{3}
+\setlength{\emergencystretch}{1.5em}
+
+\begin{document}
+\maketitle
+\vspace*{2ex}
+
+\section{Introduction}
+
+An implicit field assigns a number $F(\mathbf{p})$ to each point in space.
+All points with the same value $c$ form an isosurface. I render these
+surfaces by taking samples along camera rays. A transfer function assigns
+opacity and color to each sample, and the renderer composites the samples
+from front to back. Levoy describes the use of gradients for shading and
+partial opacity for displaying surfaces in volume data~\cite{levoy1988}.
+I use the front-to-back composition scheme from Lecture
+15~\cite{liu-volume}.
+
+I implemented analytic gradients for the Genus~2, Wineglass, and Porous
+Surface fields. I use a smooth transfer function with Phong shading,
+and stop marching once the accumulated opacity is high. I also
+extended the renderer to display multiple transparent isosurfaces
+of one field and adjust the step size along each ray.
+
+\begin{figure*}[t]
+  \centering
+  \subfigure[Genus 2]{\includegraphics[width=.31\textwidth]{assets/output_fw_genus2_1.png}}
+  \hfill
+  \subfigure[Wineglass]{\includegraphics[width=.31\textwidth]{assets/output_fw_wineglass_1.png}}
+  \hfill
+  \subfigure[Porous Surface]{\includegraphics[width=.31\textwidth]{assets/output_fw_porous_surf_1.png}}
+  \caption{Required single-level scenes at $c=0$, with fixed steps of $0.001$.
+  Turbo colors show changes in the $x$ component of the surface normal,
+  while Phong shading shows the curvature and highlights.}
+  \label{fig:required}
+\end{figure*}
+
+\section{Implementation Details}
+
+\subsection{Analytic gradients}
+
+The three scalar functions and their gradient methods are in
+\path{src/implicit_geom.cpp}. At a sample point $\mathbf{p}$, each
+\texttt{computeGradient} returns the three partial derivatives of $F$
+in world coordinates. I keep the gradient magnitude for the transfer
+function and normalize the gradient only when I need a shading normal.
+
+For Genus~2, I use the abbreviations $a=y(y^2-3x^2)$, $b=x^2+y^2$,
+and $q=1-z^2$. The field is $F=2aq+b^2-(9z^2-1)q$. Differentiating
+the three terms gives
+\begin{equation}
+\begin{aligned}
+F_x &= -12xyq+4xb,\\
+F_y &= 6(y^2-x^2)q+4yb,\\
+F_z &= -4az+36z^3-20z.
+\end{aligned}
+\end{equation}
+For Wineglass the field is $x^2+y^2-\log^2(z+3.2)-0.09$.
+The first two derivatives are $2x$ and $2y$. Using the chain rule on
+the logarithm term gives
+\begin{equation}
+F_z=-\frac{2\log(z+3.2)}{z+3.2},\qquad z>-3.2.
+\end{equation}
+The supplied Wineglass box has $z\in[-3,3]$, inside this domain.
+
+For Porous Surface, I group the field into three terms with the same
+form. I write
+\begin{equation}
+\begin{aligned}
+A(v)&=v^2-0.88,\\
+B(u,v)&=2.92u^2(u^2-1)+1.7v^2,\\
+H(u,v)&=A(v)^2 B(u,v)^2.
+\end{aligned}
+\end{equation}
+Then $F=H(x,y)+H(y,z)+H(z,x)-0.02$. The $x$ derivative is
+$H_u(x,y)+H_v(z,x)$. The two terms come from the first and second
+arguments of $H$, respectively. I obtain $F_y$ and $F_z$ by cycling
+the arguments. This grouping lets me check the coefficients and
+subscripts in the expanded expressions separately.
+
+\subsection{Transfer function and Phong shading}
+
+In \texttt{IsosurfaceClassifier::transfer}, I first estimate the
+distance from a sample to a level $c$ by linearizing the field at
+the sample. For a nonzero gradient $\mathbf{g}=\nabla F(\mathbf{p})$,
+the local estimate $d$ and the Gaussian response $w$ are
+\begin{equation}
+d\simeq \frac{|F(\mathbf{p})-c|}{\|\mathbf{g}\|},
+\qquad
+w=\exp\!\left[-\frac{1}{2}\left(\frac{d}{\sigma}\right)^2\right].
+\label{eq:response}
+\end{equation}
+I set $\sigma=0.002$ in scene units. This gives a smooth band of
+opacity around the level, so samples near the surface can still
+contribute when the ray misses the exact zero of $F-c$.
+For one layer, I use the extinction coefficient $\kappa=\kappa_{\max} w$
+with $\kappa_{\max}=1000$. The transmittance over the actual segment
+length $\Delta s$ is
+\begin{equation}
+T=\exp(-\kappa\Delta s).
+\label{eq:transmission}
+\end{equation}
+I copy $T$ into the three channels of \texttt{OpticsData}. The
+corresponding segment opacity is $1-T$.
+
+Next I normalize $\mathbf{g}$ to $\mathbf{n}$. In the single-level
+presets I take $u=(n_x+1)/2$ and look up the base RGB color $\mathbf{b}$
+with the Turbo color map in \texttt{tinycolormap}. Thus the visible
+color bands encode the $x$ component of the normal. For Phong shading,
+I start with ambient color $0.1\mathbf{b}$. For each light, I compute
+the unit direction $\mathbf{l}$ from the sample to the light and use
+$a=\max(0,\mathbf{n}\cdot\mathbf{l})$ for diffuse shading. When
+$a>0$, the reflection direction is $\mathbf{r}=2a\mathbf{n}-\mathbf{l}$.
+I add a specular term with coefficient
+$0.25\max(0,\mathbf{r}\cdot\mathbf{v})^{16}$, where $\mathbf{v}$
+points from the sample to the camera. Both direct terms use the
+light's RGB value. The returned sample color is the shaded RGB
+before multiplying by opacity.
+
+\subsection{Front-to-back ray marching}
+
+In \texttt{VolumeRenderer::renderFrontToBack}, I generate one camera
+ray per pixel. The direction has unit length, so the ray parameter
+also measures distance along the ray. First, I intersect the ray
+with the geometry's bounding box and clip the entry and exit
+parameters to the ray's valid range. An empty interval gives a black
+pixel. Then I march over the interval with a base step of $0.001$.
+The final segment is shortened at the exit. I sample the field and
+gradient at each segment midpoint and pass both values, the point,
+and the actual segment length to the transfer function.
+
+Let $\mathbf{C}$ and $\boldsymbol{\alpha}$ denote the accumulated
+color and opacity. Both start at zero. For a segment with shaded
+color $\mathbf{C}_s$ and transmittance $\mathbf{T}$, I compute the
+weight and update both accumulators as follows:
+\begin{equation}
+\begin{aligned}
+\mathbf{w}_s &= (\mathbf{1}-\boldsymbol{\alpha})
+                 \odot(\mathbf{1}-\mathbf{T}),\\
+\mathbf{C} &\leftarrow \mathbf{C}+\mathbf{w}_s\odot\mathbf{C}_s,\\
+\boldsymbol{\alpha} &\leftarrow \boldsymbol{\alpha}+\mathbf{w}_s.
+\end{aligned}
+\label{eq:composite}
+\end{equation}
+The operator $\odot$ multiplies corresponding RGB channels.
+The first factor in $\mathbf{w}_s$ accounts for light blocked by
+nearer segments. I terminate the ray when every opacity channel
+reaches $0.999$, and then write the accumulated color to the film.
+
+\paragraph{Debugging.}
+I moved the three scene objects into the scope of \texttt{main}
+so that the geometry pointer remains valid through rendering.
+I also stored $\mathbf{w}_s$ as a concrete \texttt{Eigen::Vector3f}.
+During testing, an \texttt{auto} expression retained a reference
+to the temporary returned by \texttt{getOpacity()}, which produced
+incorrect colors in the optimized build. I evaluate the weight
+before using it in either update in Equation~\eqref{eq:composite}.
+
+\subsection{Multiple transparent isosurfaces}
+
+I made the classifier hold a list of layers. Each layer stores an
+isovalue, a peak extinction, and a base RGB color. The renderer
+evaluates the field and gradient once at a sample. In the classifier
+I use Equation~\eqref{eq:response} to get the extinction $\kappa_i$
+of each layer, and combine the layers within that segment:
+\begin{equation}
+\kappa=\sum_i\kappa_i,\qquad
+\mathbf{b}=\frac{\sum_i\kappa_i\mathbf{b}_i}{\kappa}
+\quad (\kappa>0).
+\end{equation}
+I use the total extinction in Equation~\eqref{eq:transmission}
+and shade the mixed base color once. If $\kappa=0$, the sample is
+transparent. The renderer then uses the same front-to-back
+compositing step.
+
+For the two-layer Wineglass I use levels $0$ and $0.16$ with warm
+and cool base colors, respectively. Each layer has peak extinction
+$120$. Their base RGB values are $(0.80,0.25,0.10)$ and
+$(0.15,0.45,0.85)$. At the section $z=-2.2$, the logarithm is
+zero. There the two levels have radii $0.30$ and $0.50$, so the
+cool layer surrounds the warm one.
+
+\begin{figure*}[t]
+  \centering
+  \subfigure[Porous Surface, close view]{%
+    \includegraphics[width=.34\textwidth,trim=78 75 78 75,clip]%
+    {assets/output_fw_porous_surf_1.png}}
+  \qquad
+  \subfigure[Two transparent Wineglass levels]{%
+    \includegraphics[width=.34\textwidth]{assets/output_fw_wineglass_multi.png}}
+  \caption{Detail views from the existing renders. Panel (a) crops
+  Figure~\ref{fig:required}(c) to show the central ribs and small
+  separated pieces. Panel (b) shows the blue Wineglass body and
+  a warm band near the opening.}
+  \label{fig:details}
+\end{figure*}
+
+\subsection{Adaptive step size}
+
+In \texttt{IsosurfaceClassifier::suggestStep}, I estimate the
+distance $d_{\min}$ to the closest level with
+Equation~\eqref{eq:response}. The step stays small near a band of
+width $5\sigma=0.01$ measured from the level. If $h$ is the base
+step, I use the candidate
+\begin{equation}
+h_a=\max\left(h,\min\left(8h,\frac{d_{\min}-5\sigma}{2}\right)\right).
+\label{eq:step}
+\end{equation}
+The renderer probes with the existing fine-step midpoint.
+It clips the candidate at the box exit. When the actual segment is
+longer, I recompute the field and gradient at its new midpoint.
+I use the final segment length for both attenuation and ray advance.
+The local distance in Equation~\eqref{eq:response} is a first-order
+estimate, so I check the variable-step image against a fixed-step
+reference.
+
+\section{Results}
+
+All shown renders are $512\times512$ with a base step of $0.001$.
+The film clamps linear RGB and applies a $1/2.2$ gamma curve before
+saving the 8-bit PNGs.
+
+\subsection{Single-level surfaces}
+
+In Figure~\ref{fig:required}, Genus~2 has a visible opening and
+Wineglass has a continuous rim. The Porous Surface render also
+shows openings. In the crop in Figure~\ref{fig:details}(a), some
+ribs look thinner than in the handout image~\cite{hw5}, and there
+are small pieces that appear separated in this view. The image
+comparison identifies where the discrepancy is visible. Its
+cause remains to be tested. These scene images show the results
+for the fixed Gaussian band and base step used here. A
+controlled change in the sampling interval would give a more
+direct check of aliasing on the thin ribs.
+
+\newpage
+\paragraph{Gradient check.}
+I compared the Porous Surface gradient with centered differences,
+using perturbations of $\pm 0.001$ in each axis and dividing by
+the actual floating-point separation of the two sample positions.
+The points were $(1,1,0)$, $(0.25,-0.5,0.75)$,
+$(-0.8,0.35,-0.15)$, and $(0,0,0)$. The largest absolute
+component difference was $2.05\times10^{-4}$. At $(1,1,0)$,
+the analytic gradient was approximately $(1.83959,1.55366,0)$.
+
+\paragraph{Compositing check.}
+In the two-segment debugging test, red with opacity $0.6$
+followed by blue with opacity $0.5$ gave RGB $(0.6,0,0.2)$.
+When the first segment had opacity $0.9995$ in every channel,
+the loop sampled one segment. With the same red and green
+opacities and blue opacity $0.6$, it sampled two. This checks
+the RGB accumulation and the stopping condition on known inputs.
+The timing comparison below uses early termination in both
+rendering modes.
+
+\newpage
+\subsection{Two transparent levels}
+
+Figure~\ref{fig:details}(b) shows the two-level Wineglass. Most of
+the body is cool, while a warm band appears near the rim. This
+is a qualitative view of the combined layers. The single-level
+preset in Figure~\ref{fig:required}(b) uses Turbo coloring and a
+peak extinction of $1000$. A controlled visibility comparison
+would render each of the two layers by itself with the same
+colors and peak extinctions as in Figure~\ref{fig:details}(b).
+
+\twocolumn[{%
+\subsection{Adaptive step-size comparison}
+\begin{minipage}{\textwidth}
+  \captionsetup{type=figure}
+  \centering
+  \subfigure[Fixed step]{%
+    \includegraphics[width=.34\textwidth]{assets/output_fw_genus2_1.png}}
+  \qquad
+  \subfigure[Adaptive step]{%
+    \includegraphics[width=.34\textwidth]{assets/output_fw_genus2_adaptiveStep_1.png}}
+  \caption{Genus~2 at the same image scale, with the same camera,
+  normal-based colors, lighting, resolution, and base step of $0.001$.
+  The images are the pair used for the pixel comparison.}
+  \label{fig:adaptive}
+\end{minipage}
+\par\medskip
+}]
+
+\balance
+For Figure~\ref{fig:adaptive}, I interleaved three runs of each mode
+and recorded the render time before PNG writing.
+Table~\ref{tab:timings} gives all six times. The speedup from the
+two medians is $4.89$ times.
+
+\begin{table}[!ht]
+  \caption{Genus~2 render times in milliseconds.}
+  \label{tab:timings}
+  \centering
+  \begin{tabular}{lrrrr}
+    \toprule
+    Step mode & Run 1 & Run 2 & Run 3 & Median\\
+    \midrule
+    Fixed & 5073 & 4877 & 4880 & 4880\\
+    Adaptive & 983 & 997 & 1028 & 997\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+I compared the two saved Genus~2 images pixel by pixel.
+Out of $262{,}144$ pixels, $1{,}513$ pixels ($0.58\%$) have a
+different RGB value. The maximum absolute difference in any
+channel is one 8-bit level, and the mean absolute difference
+over all RGB channels is $0.00195$ levels. Only two pixels change
+between black and nonblack. This comparison checks the visual
+effect of the step rule for the tested scene and camera.
+
+\section{Conclusion}
+
+I used analytic gradients to shade three implicit fields and a
+Gaussian opacity band to render their level sets. The same
+front-to-back loop composites the single and double level scenes.
+In the Genus~2 comparison, the adaptive rule reduced the median
+render time from $4.880$ seconds to $0.997$ seconds while keeping
+the largest channel difference at one 8-bit level. The step
+rule depends on a local approximation, and curved or very thin
+features remain the most important cases to check when increasing
+the maximum step.
+
+\begin{thebibliography}{3}
+\bibitem{levoy1988}
+Marc Levoy. 1988.
+\newblock Display of Surfaces from Volume Data.
+\newblock \emph{IEEE Computer Graphics and Applications} 8, 3, 29--37.
+\newblock \href{https://graphics.stanford.edu/papers/volume-cga88/}{doi:10.1109/38.511}.
+
+\bibitem{liu-volume}
+Xiaopei Liu. 2026.
+\newblock \href{https://faculty.sist.shanghaitech.edu.cn/faculty/liuxp/course/cs171/pdf/lecture15.pdf#page=60}
+  {Computer Graphics I, Lecture 15: Volume Rendering I}, p.~60.
+
+\bibitem{hw5}
+ShanghaiTech University. 2026.
+\newblock \href{https://faculty.sist.shanghaitech.edu.cn/faculty/liuxp/course/cs171/assignment/assignment5/assignment5.html}
+  {CS171 Assignment 5: Rendering Isosurfaces by Volumetric Techniques}.
+\end{thebibliography}
+
+\end{document}
