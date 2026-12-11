@@ -46,3 +46,7 @@ Third-party libraries are placed in the `3rdLibs/` directory. You are NOT allowe
 ## Copyright
 
 Copyright 2026 ShanghaiTech University. Code skeleton by Yuehao Wang.
+## 指令
+- .\build\volrend.exe .\Coding\configs\fw_genus2.txt
+- .\build\volrend.exe .\Coding\configs\fw_wineglass.txt
+- .\build\volrend.exe .\Coding\configs\fw_porous_surf.txt

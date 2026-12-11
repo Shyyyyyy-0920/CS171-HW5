@@ -64,22 +64,23 @@ int main(int argc, char *argv[])
     /////////////////////////////////////////////////////////////////////////
     
     ImplicitGeometry* geom;
-
+    GenusTwoSurface genus2_geom(Eigen::Vector3f(0, 0, 0), Eigen::Vector3f(5.0, 5.0, 5.0));
+    PorousSurface porous_surf_geom(Eigen::Vector3f(0, 0, 0), Eigen::Vector3f(2.0, 2.0, 2.0));
+    WineGlassSurface wineglass_geom(Eigen::Vector3f(0, 0, 0), Eigen::Vector3f(5.0, 5.0, 6.0));
     if (conf.scene_prefab == 1)
     {
-        GenusTwoSurface genus2_geom(Eigen::Vector3f(0, 0, 0), Eigen::Vector3f(5.0, 5.0, 5.0));
         geom = &genus2_geom;
     }
     else if (conf.scene_prefab == 2)
     {
-        WineGlassSurface wineglass_geom(Eigen::Vector3f(0, 0, 0), Eigen::Vector3f(5.0, 5.0, 6.0));
         geom = &wineglass_geom;
     }
     else if (conf.scene_prefab == 3)
     {
-        PorousSurface porous_surf_geom(Eigen::Vector3f(0, 0, 0), Eigen::Vector3f(2.0, 2.0, 2.0));
         geom = &porous_surf_geom;
     }
+    else{std::cout << "wrrong" << std::endl;
+		return -1;}
 
     /////////////////////////////////////////////////////////////////////////
     // Camera setting

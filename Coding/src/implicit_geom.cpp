@@ -65,9 +65,10 @@ float GenusTwoSurface::getValue(Eigen::Vector3f p)
 Eigen::Vector3f GenusTwoSurface::computeGradient(Eigen::Vector3f p)
 {
     // TODO
-    UNREACHABLE;
-
-    return Eigen::Vector3f(0, 0, 0);
+    float x=p.x();
+    float y=p.y();
+    float z=p.z();
+    return Eigen::Vector3f((-12*y*x)*(1-z*z)+4*x*(x*x+y*y), 6*(y*y-x*x)*(1-z*z)+4*y*(x*x+y*y), -4*y*z*(y*y-3*x*x)+36*z*z*z-20*z);
 }
 
 
@@ -98,9 +99,10 @@ float WineGlassSurface::getValue(Eigen::Vector3f p)
 Eigen::Vector3f WineGlassSurface::computeGradient(Eigen::Vector3f p)
 {
     // TODO
-    UNREACHABLE;
-
-    return Eigen::Vector3f(0, 0, 0);
+    float x = p.x();
+    float y = p.y();
+    float z = p.z();
+    return Eigen::Vector3f(2*x, 2*y, -2*log(z+3.2)*pow(z+3.2,-1));
 }
 
 
@@ -125,7 +127,17 @@ float PorousSurface::getValue(Eigen::Vector3f p)
 Eigen::Vector3f PorousSurface::computeGradient(Eigen::Vector3f p)
 {
     // TODO
-    UNREACHABLE;
-
-    return Eigen::Vector3f(0, 0, 0);
+    float x = p.x();
+    float y = p.y();
+    float z = p.z();
+    auto Ax=x*x-0.88;
+    auto Ay=y*y-0.88;
+    auto Az=z*z-0.88;
+    auto Bxy=2.92*x*x*(x*x-1)+1.7*y*y;
+    auto Byz=2.92*y*y*(y*y-1)+1.7*z*z;
+    auto Bzx=2.92*z*z*(z*z-1)+1.7*x*x;
+    auto Fx=11.68*x*(2*x*x-1)*Ay*Ay*Bxy+4*x*Ax*Bzx*(Bzx+1.7*Ax);
+    auto Fy=11.68*y*(2*y*y-1)*Az*Az*Byz+4*y*Ay*Bxy*(Bxy+1.7*Ay);
+    auto Fz=11.68*z*(2*z*z-1)*Ax*Ax*Bzx+4*z*Az*Byz*(Byz+1.7*Az);
+    return Eigen::Vector3f(Fx, Fy, Fz);
 }

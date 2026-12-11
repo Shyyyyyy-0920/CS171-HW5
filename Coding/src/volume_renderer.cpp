@@ -67,7 +67,6 @@ void VolumeRenderer::renderFrontToBack()
     int res_x = camera->getFilm().resolution.x();
     int res_y = camera->getFilm().resolution.y();
     float dt = conf.step_len;
-
 #ifndef NO_OMP
     #pragma omp parallel for
 #endif
@@ -80,7 +79,36 @@ void VolumeRenderer::renderFrontToBack()
         Eigen::Vector3f alpha(0, 0, 0);
         
         // TODO
-        UNREACHABLE;
+        float t_entry=0.0f;
+        float t_exit=0.0f;
+        auto ishit=geom->bboxRayIntersection(ray,t_entry,t_exit);
+        if(ishit)
+        {
+            auto t_begin=std::max(t_entry,ray.range_min);
+            auto t_end=std::min(t_exit,ray.range_max);
+            if(t_begin<t_end)
+            {
+                for(float t=t_begin;t<t_end;)
+                {
+                    auto ds=std::min(dt,t_end-t);
+                    const Eigen::Vector3f p=ray.getPoint(t+0.5f*ds);
+                    VolumePointData v_data;
+                    v_data.position=p;
+                    v_data.value=geom->getValue(p);
+                    v_data.gradient=geom->computeGradient(p);
+                    auto optics=classifier->transfer(v_data,camera,lights,ds);
+                    const Eigen::Vector3f remaining=Eigen::Vector3f::Ones()-alpha;
+                    const Eigen::Vector3f w=remaining.cwiseProduct(optics.getOpacity());
+                    color+=w.cwiseProduct(optics.getColor());
+                    alpha+=w;
+                    if(alpha.minCoeff()>=0.999f)
+                    {
+                        break;
+                    }
+                    t+=ds;
+                }
+            }
+        }
 
         camera->setPixel(dx, dy, color);
     }

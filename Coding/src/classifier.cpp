@@ -44,8 +44,49 @@ OpticsData IsosurfaceClassifier::transfer(VolumePointData v_data, Camera *cam, c
     OpticsData optics;
 
     // TODO
-    UNREACHABLE;
-
+    //分三步，首先算采样点对等值面的响应，再把相应换成透射率，最后用phong光照算颜色
+    auto gradientDistance=v_data.gradient.norm();
+    if(gradientDistance<=0)return optics;
+    auto d=std::abs(v_data.value-isovalue)/gradientDistance;
+    constexpr float sigma=0.002f;
+    auto temp=d/sigma;
+    auto w=std::exp(-0.5f*temp*temp);
+    constexpr float kmax=1000;
+    auto k=kmax*w;
+    auto T=std::exp(-k*dt);
+    optics.transparency = Eigen::Vector3f::Constant(T);
+    auto samplePosition=v_data.position;
+    auto sampleNormal=v_data.gradient/gradientDistance;
+    auto baseColor=Eigen::Vector3f(0.5,0.25,0.1);
+    auto camPosition=cam->getPosition();
+    auto tempV=camPosition-samplePosition;
+    auto tempVDistance=tempV.norm();
+    if(tempVDistance<=0)return optics;
+    auto v=tempV/tempVDistance;
+    constexpr float ks=0.25f;
+    constexpr float s=16.0f;
+    constexpr float ka=0.1f;
+    auto ambient=ka*baseColor;
+    optics.color=ambient;
+    for(const auto&light:lights)
+    {
+        auto lightPosition=light->getPosition();
+        auto tempDirection=lightPosition-samplePosition;
+        auto tempDirectionDistance=tempDirection.norm();
+        if(tempDirectionDistance<=0)continue;
+        auto direction=tempDirection/tempDirectionDistance;
+        auto lightColor=light->getColor();
+        auto cosnd=std::max(0.0f,sampleNormal.dot(direction));
+        optics.color+=cosnd*lightColor.cwiseProduct(baseColor);
+        if(cosnd>0)
+        {
+            auto r=2*cosnd*sampleNormal-direction;
+            auto specular=std::pow(std::max(0.0f,r.dot(v)),s);
+            optics.color+=ks*specular*lightColor;
+        }
+    }
+    
+    
     return optics;
 }
 
