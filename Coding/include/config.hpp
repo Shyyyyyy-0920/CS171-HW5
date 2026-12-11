@@ -56,7 +56,8 @@ struct Config
     int scene_prefab;
     /* Ray marching step length */
     float step_len;
-    
+    //对于多项等值面是否开启的符号
+    bool multiIsosurface=false;
 
     Config()
         : num_threads(CONF_DEFUALT_NUM_THREADS)
@@ -112,7 +113,10 @@ struct Config
             {
                 step_len = std::stof(val);
             }
-
+            else if(key=="multiIsosurface")
+            {
+                multiIsosurface=(val=="1");
+            }
             if (line_stream >> key)
             {
                 std::cout << "Config: Wrong syntax at " << file_path << ":" << line_num << ". Multiple values are not supported." << std::endl;

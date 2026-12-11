@@ -67,6 +67,7 @@ int main(int argc, char *argv[])
     GenusTwoSurface genus2_geom(Eigen::Vector3f(0, 0, 0), Eigen::Vector3f(5.0, 5.0, 5.0));
     PorousSurface porous_surf_geom(Eigen::Vector3f(0, 0, 0), Eigen::Vector3f(2.0, 2.0, 2.0));
     WineGlassSurface wineglass_geom(Eigen::Vector3f(0, 0, 0), Eigen::Vector3f(5.0, 5.0, 6.0));
+    
     if (conf.scene_prefab == 1)
     {
         geom = &genus2_geom;
@@ -117,9 +118,8 @@ int main(int argc, char *argv[])
     /////////////////////////////////////////////////////////////////////////
     // Classifier setting
     /////////////////////////////////////////////////////////////////////////
-   
-    IsosurfaceClassifier classifer(0.0);
-
+    const std::vector<IsosurfaceLayer> wineglassLayers{{0.0f, 120.0f, Eigen::Vector3f(0.80f, 0.25f, 0.10f)},{0.16f, 120.0f, Eigen::Vector3f(0.15f, 0.45f, 0.85f)}};
+    IsosurfaceClassifier classifer = conf.multiIsosurface? IsosurfaceClassifier(wineglassLayers): IsosurfaceClassifier(0.0f);
     /////////////////////////////////////////////////////////////////////////
     // Initialize and run a volume renderer
     /////////////////////////////////////////////////////////////////////////

@@ -1,0 +1,6 @@
+output_resolution   512
+output_file         ./output_fw_wineglass_multi.png
+scene_prefab        2
+step_len            0.001
+integral_method     fw
+multiIsosurface     1

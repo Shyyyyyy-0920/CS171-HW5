@@ -35,7 +35,12 @@
 /**
  * Base class of classifiers 
  */
-
+struct IsosurfaceLayer
+{
+    float isovalue;
+    float maxExtinction;
+    Eigen::Vector3f baseColor;
+};
 class Classifier
 {
 public:
@@ -50,10 +55,11 @@ public:
 class IsosurfaceClassifier : public Classifier
 {
 protected:
-    float isovalue;
+    std::vector<IsosurfaceLayer> layers;
 
 public:
     IsosurfaceClassifier(float isoval);
+    explicit IsosurfaceClassifier(const std::vector<IsosurfaceLayer>& layerSettings);
     /**
      * Transfer function
      * @param v_data the volume data at the given point
@@ -62,4 +68,5 @@ public:
      * @param dt     the sampling step length
      */
     virtual OpticsData transfer(VolumePointData v_data, Camera *cam, const std::vector<Light*>& lights, float dt) const;
+
 };

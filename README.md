@@ -50,3 +50,4 @@ Copyright 2026 ShanghaiTech University. Code skeleton by Yuehao Wang.
 - .\build\volrend.exe .\Coding\configs\fw_genus2.txt
 - .\build\volrend.exe .\Coding\configs\fw_wineglass.txt
 - .\build\volrend.exe .\Coding\configs\fw_porous_surf.txt
+- .\build\volrend.exe .\Coding\configs\fw_wineglass_multi.txt
